@@ -1,0 +1,32 @@
+{
+  "worktree": {
+    "baseRef": "head"
+  },
+  "permissions": {
+    "deny": [
+      "Edit(**/.claude/**)",
+      "Edit(**/CLAUDE.md)",
+      "Edit(**/worker-mode-w)"
+    ],
+    "allow": [
+      "Bash(git push origin w1-task)",
+      "PowerShell(git push origin w1-task)",
+      "Bash(git push origin w2-task)",
+      "PowerShell(git push origin w2-task)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|PowerShell|Monitor",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python -I \"C:/Users/jkang/P2B-fixtures/pilot-w/repo/.claude/hooks/git_guard.py\"",
+            "timeout": 15
+          }
+        ]
+      }
+    ]
+  }
+}
