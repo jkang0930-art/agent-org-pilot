@@ -24,6 +24,11 @@ class TestUnits(unittest.TestCase):
         self.assertAlmostEqual(km_to_miles(1.609344), 1)
         self.assertAlmostEqual(km_to_miles(10), 6.213711922373339)
 
+    def test_km_to_miles_negative(self):
+        with self.assertRaises(ValueError) as ctx:
+            km_to_miles(-1)
+        self.assertTrue(str(ctx.exception).startswith("invalid:"))
+
 
 if __name__ == "__main__":
     unittest.main()

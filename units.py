@@ -13,4 +13,6 @@ def f_to_c(f):
 
 
 def km_to_miles(km):
+    if km < 0:
+        raise ValueError(f"invalid: {km} km is a negative distance")
     return km / KM_PER_MILE
