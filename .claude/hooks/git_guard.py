@@ -20,6 +20,10 @@
 # pass, each only as a whole command that is one simple command (no $ ` ; & | < > ( ) { } @ and nothing
 # outside printable ASCII and tab, anywhere); a commit with -n, a short option cluster containing n or a --no-v... option gets no exemption.
 # Without a valid marker the guard works as before (mode K4).
+# File tools (C3 option B, 2026-12-12): for worker calls of Edit, Write, NotebookEdit or MultiEdit, the target must
+# resolve (links, junctions, .., case, slashes) inside the assigned worktree: the top level of CLAUDE_PROJECT_DIR (or,
+# when unset, of the call's cwd), which must be a linked worktree. Any error, a missing path or another location
+# refuses the call (fails closed). Shell writes are not covered (documented residual risk).
 # Optional: set WORKER_GUARD_LOG to an absolute file path to append one JSON line per call.
 import json, os, re, shlex, subprocess, sys, datetime
 
@@ -198,6 +202,37 @@ def gh_refused(cmd, w=None):
     return hits
 
 
+FILE_TOOLS = ('Edit', 'Write', 'NotebookEdit', 'MultiEdit')
+
+
+def norm(p):
+    return os.path.normcase(os.path.realpath(p))
+
+
+def file_refusal(d, ti):
+    # '' when a worker file-tool target lies inside its assigned worktree; otherwise the reason (fails closed).
+    try:
+        path = ti.get('notebook_path') if d.get('tool_name') == 'NotebookEdit' else ti.get('file_path')
+        base = os.environ.get('CLAUDE_PROJECT_DIR') or d.get('cwd')
+        # Claude Code sends absolute paths, but leaves paths over 4096 characters unexpanded (~, spaces): refuse
+        # anything not absolute rather than guess its expansion (RV-FG I-1).
+        if not isinstance(path, str) or not os.path.isabs(path) or not isinstance(base, str) or not os.path.isdir(base):
+            return 'no absolute target path or no assigned worktree'
+        p = subprocess.run(['git', '-C', base, 'rev-parse', '--path-format=absolute', '--show-toplevel',
+                            '--git-dir', '--git-common-dir'], capture_output=True, text=True, timeout=5)
+        top, gd, common = p.stdout.split('\n')[:3]
+        if p.returncode or not top or norm(gd) == norm(common):
+            return 'the assigned folder is not a linked worktree'
+        root, target = norm(top), norm(path)
+        if os.path.commonpath([root, target]) != root:
+            return 'target outside the assigned worktree %s' % top
+        if os.path.relpath(target, root).split(os.sep)[0] == '.git':
+            return 'the worktree .git link defines its identity'  # RV-FG M-3
+        return ''
+    except Exception as e:
+        return 'path check failed (%s)' % type(e).__name__
+
+
 def main():
     raw = sys.stdin.read()
     try:
@@ -216,8 +251,15 @@ def main():
     refused, ops, byp = is_refused(cmd) if shell else (False, [], [])
     gh = gh_refused(cmd) if shell and not refused else []
     # git runs only for calls that would be refused, or for every call when logging (review GB4-24)
-    dirs = git_dirs(d.get('cwd')) if refused or gh or log else None
+    ftool = d.get('tool_name') in FILE_TOOLS
+    dirs = git_dirs(d.get('cwd')) if refused or gh or log or ftool else None
     is_worker = worker_call(d, dirs)
+    if ftool and is_worker:
+        why = file_refusal(d, ti)
+        if why:
+            decision = 'deny'
+            reason = ('Worker file guard: %s refused for a worker: %s. Write only inside your assigned worktree.'
+                      % (d.get('tool_name'), why))
     if shell:
         if not is_worker:
             refused, gh = False, []
@@ -240,6 +282,8 @@ def main():
                'tool_name': d.get('tool_name'), 'agent_id': d.get('agent_id'),
                'agent_type': d.get('agent_type'), 'cwd': d.get('cwd'),
                'command': cmd[:500], 'is_worker': is_worker, 'decision': decision}
+        if ftool and isinstance(ti, dict):
+            rec['target'] = str(ti.get('notebook_path' if d.get('tool_name') == 'NotebookEdit' else 'file_path'))[:500]
         try:
             with open(log, 'a', encoding='utf-8') as f:
                 f.write(json.dumps(rec, ensure_ascii=False) + '\n')
