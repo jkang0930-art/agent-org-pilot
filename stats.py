@@ -1,4 +1,15 @@
-# statistics.StatisticsError subclasses ValueError, so empty input raises ValueError.
-from statistics import mean, median
+import statistics
 
-__all__ = ["mean", "median"]
+
+def mean(values):
+    try:
+        return statistics.mean(values)
+    except statistics.StatisticsError:
+        raise ValueError("invalid: empty sequence") from None
+
+
+def median(values):
+    try:
+        return statistics.median(values)
+    except statistics.StatisticsError:
+        raise ValueError("invalid: empty sequence") from None

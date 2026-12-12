@@ -14,7 +14,7 @@ class StatsTests(unittest.TestCase):
 
     def test_empty_raises(self):
         for fn in (mean, median):
-            with self.assertRaises(ValueError):
+            with self.assertRaisesRegex(ValueError, "^invalid: empty sequence$"):
                 fn([])
 
 
