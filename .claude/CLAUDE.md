@@ -1,0 +1,1 @@
+Worker Git mode W: pilot exception under P2B-REV-1 Amendment 1 section 1A, recorded 2026-12-11; it ends at the pilot review R5, or at once on any push outside section 1. Default branch: main (protected). Workers never merge.
